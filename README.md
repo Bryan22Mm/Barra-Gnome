@@ -1,0 +1,79 @@
+# Barra superior
+
+Barra y dock al estilo de Ubuntu (GNOME), translúcidos, para Windows 11. Sustituyen a la barra de tareas y la devuelven a su sitio al salir.
+
+**Autor:** Bryan Magos
+
+## Qué incluye
+
+- **Barra superior:** aplicación activa con su menú, reloj y calendario, música, uso de CPU y RAM, bandeja del sistema y ajustes rápidos.
+- **Dock flotante:** aplicaciones fijadas y abiertas. Puede estar fijo, ocultarse si estorba u ocultarse siempre.
+- **Reproductor:** controles, progreso y visualizador en vivo. Funciona con Spotify, navegadores y cualquier aplicación que use los controles multimedia de Windows.
+- **Actividades:** miniaturas de las ventanas, buscador y escritorios virtuales.
+- **Modo edición:** mueve los elementos de la barra y cambia su tamaño y sus iconos.
+- **Aspecto:** desenfoque, acrílico, transparente o sólido, con el color de acento y el tema de Windows.
+
+## Instalar
+
+Necesitas Windows 11 de 64 bits. Descarga `Instalar Barra superior.exe` desde la sección **Releases** y ábrelo. No pide permisos de administrador.
+
+El programa no tiene firma digital, así que Windows puede mostrar "Windows protegió su PC". Para continuar: *Más información → Ejecutar de todas formas*.
+
+## Ejecutar desde el código
+
+Con Python 3.14:
+
+```powershell
+python -m pip install -r requirements.txt
+pythonw barra_superior.py
+```
+
+## Crear el instalador
+
+```powershell
+python -m pip install pyinstaller
+winget install JRSoftware.InnoSetup
+python crear_exe.py
+```
+
+El resultado queda en `produccion`.
+
+## Si falta la barra de tareas de Windows
+
+Un proceso guardián la restaura si el programa se cierra de golpe. Para hacerlo a mano, pulsa Win+R y ejecuta:
+
+```
+"%LOCALAPPDATA%\Programs\BarraSuperior\BarraSuperior.exe" --restaurar
+```
+
+Desde el código: `python guardian.py --restaurar`
+
+## Limitaciones
+
+- Solo cubre la pantalla principal.
+- Las notificaciones siguen siendo las de Windows, y el dock no muestra contadores de mensajes.
+- El botón "me gusta" usa el atajo de teclado de Spotify: su ventana aparece un instante y, si la canción ya estaba guardada, la quita.
+
+## Privacidad
+
+- El visualizador analiza el sonido que sale por los altavoces, solo en memoria. No usa el micrófono ni guarda nada.
+- Si asignas la tecla Windows a Actividades, el programa detecta cuándo se pulsa sola. No registra lo que escribes.
+
+## Archivos
+
+| Archivo | Contenido |
+| --- | --- |
+| `inicio.py` | Punto de entrada del `.exe` |
+| `barra_superior.py` | Barra, ajustes rápidos y configuración |
+| `dock.py` | Dock |
+| `actividades.py` | Vista de Actividades |
+| `musica.py`, `espectro.py` | Reproductor y visualizador |
+| `bandeja.py` | Iconos de bandeja y tecla Windows |
+| `guardian.py` | Oculta y restaura la barra de Windows |
+| `sistema.py` | Funciones de Windows |
+| `piezas.py` | Configuración, colores y componentes |
+| `crear_exe.py`, `instalador.iss` | Compilación e instalador |
+
+## Créditos
+
+Tipografía [Audiowide](https://fonts.google.com/specimen/Audiowide), con licencia SIL Open Font License (`fuentes/Audiowide-OFL.txt`). Interfaz hecha con Qt for Python (PySide6).

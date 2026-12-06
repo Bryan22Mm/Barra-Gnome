@@ -1,0 +1,24 @@
+﻿BARRA SUPERIOR
+Barra y dock estilo Ubuntu (GNOME) para Windows 11 de 64 bits.
+Autor: Bryan Magos
+
+INSTALAR
+  Abre "Instalar Barra superior.exe" y sigue los pasos.
+  No necesita Python ni permisos de administrador.
+  Si aparece "Windows protegió su PC": Más información > Ejecutar de todas formas.
+  (Sale porque el programa no tiene firma digital.)
+
+USAR
+  Clic derecho en la barra: configuración y modo edición.
+  Para salir: configuración > Salir. La barra de tareas de Windows vuelve sola.
+
+ACTUALIZAR
+  Abre el instalador nuevo. Se conserva tu configuración.
+
+DESINSTALAR
+  Configuración de Windows > Aplicaciones > Barra superior.
+  También se borra tu configuración de la barra.
+
+SI FALTA LA BARRA DE TAREAS DE WINDOWS
+  Pulsa Win+R, pega esta línea y pulsa Enter:
+  "%LOCALAPPDATA%\Programs\BarraSuperior\BarraSuperior.exe" --restaurar

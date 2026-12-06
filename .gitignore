@@ -1,0 +1,11 @@
+__pycache__/
+.venv/
+build/
+dist/
+
+# Configuración personal y estado de cada equipo
+config.json
+barra_windows_original.json
+
+# El instalador se publica en Releases, no en el repositorio
+*.exe
