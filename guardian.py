@@ -17,7 +17,7 @@ import time
 import winreg
 from ctypes import wintypes
 
-AUTHOR, VERSION = "Bryan Magos", "1.0"
+AUTHOR, VERSION = "Bryan Magos", "2.0"
 MUTEX = "Local\\BarraSuperiorUbuntu"
 FROZEN = getattr(sys, "frozen", False)  # True dentro del .exe
 DATA_DIR = os.path.join(os.environ["LOCALAPPDATA"], "BarraSuperior") if FROZEN else \

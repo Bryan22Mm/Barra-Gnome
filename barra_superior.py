@@ -28,6 +28,7 @@ import guardian
 import sistema as so
 from actividades import Overview
 from bandeja import TrayHost, WinKey, tray_click
+from busqueda import SearchPanel, SearchPill
 from dock import Dock
 from espectro import Spectrum
 from musica import MediaPanel, MediaPill
@@ -225,9 +226,10 @@ class TrayIcon(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(T.a(36))
             p.drawRoundedRect(QRectF(self.rect()), 8, 8)
-        s = 20 if self.width() >= 40 else 18
+        # al tamaño exacto en que la aplicación entrega su icono (16 px lógicos, como Windows): sin reescalar
+        dpr, s = self.devicePixelRatioF(), 16
         with T.ink(CFG["color_barra"] if self.parent() is self.shell else "original"):
-            draw_icon(p, (self.width() - s) / 2, (self.height() - s) / 2, self.pix, s, self.devicePixelRatioF())
+            draw_icon(p, (self.width() - s) / 2, (self.height() - s) / 2, self.pix, s, dpr)
 
 
 class TrayPanel(Panel):
@@ -420,7 +422,9 @@ class EditPanel(OptionsPanel):
         hint = label("Arrastra los elementos de la barra a donde quieras.", dim=True)
         self.box.addWidget(hint)
         self._choice("Mostrar", None, (("mostrar_boton", "Botón"), ("mostrar_app", "App activa"), ("mostrar_reloj", "Reloj")))
-        self._choice("", None, (("musica", "Música"), ("monitor", "Recursos"), ("bandeja", "Bandeja")))
+        self._choice("", None, (("musica", "Música"), ("monitor", "Recursos"), ("bandeja", "Bandeja"),
+                                ("buscar", "Búsqueda")))
+        self._choice("Búsqueda", "buscar_estilo", (("barra", "Barra de búsqueda"), ("icono", "Solo el icono")))
         self._range("Ancho de la barra", "barra_ancho", 40, 100)
         self._range("Alto de la barra", "barra_alto", 28, 60)
         self._title("Iconos")
@@ -462,7 +466,7 @@ class EditPanel(OptionsPanel):
 class EditOverlay(QWidget):
     """Capa sobre la barra en modo edición: marca cada elemento y permite arrastrarlo."""
     NAMES = {"boton": "Botón", "app": "App activa", "musica": "Música", "reloj": "Reloj", "monitor": "Recursos",
-             "iconos": "Iconos", "bandeja": "Bandeja", "estado": "Estado"}
+             "iconos": "Iconos", "bandeja": "Bandeja", "estado": "Estado", "buscar": "Búsqueda"}
 
     def __init__(self, bar):
         super().__init__(bar)
@@ -650,6 +654,7 @@ class TopBar(QWidget):
         self.clock = SegmentPill(self)
         self.media_pill, self.monitor = MediaPill(self), MonitorPill(self)
         self.tray_pill, self.status = SegmentPill(self), SegmentPill(self)
+        self.search_pill = SearchPill(self)
         self.overlay = EditOverlay(self)
         self.tray_pill.setToolTip("Aplicaciones en segundo plano")
 
@@ -660,16 +665,16 @@ class TopBar(QWidget):
         self.p_monitor, self.p_tray = MonitorPanel(self.history), TrayPanel(self)
         self.p_quick, self.p_settings = QuickPanel(self.media, self), SettingsPanel(self)
         self.p_music, self.p_dock = MusicOptions(self), DockApps(self)
-        self.p_edit = EditPanel(self)
+        self.p_edit, self.p_search = EditPanel(self), SearchPanel(self, self.search_pill)
         self.panels = [self.p_calendar, self.p_media, self.p_monitor, self.p_tray, self.p_quick, self.p_settings, self.p_music,
-                       self.p_dock, self.p_edit]
+                       self.p_dock, self.p_edit, self.p_search]
         self.dock = Panel.dock = Dock(self)
         self.spectrum = Spectrum()
         self.spectrum.levels.connect(self._levels)
 
         for pill, panel in ((self.clock, self.p_calendar), (self.media_pill, self.p_media),
                             (self.monitor, self.p_monitor), (self.tray_pill, self.p_tray),
-                            (self.status, self.p_quick)):
+                            (self.status, self.p_quick), (self.search_pill, self.p_search)):
             pill.clicked.connect(lambda pl=pill, pn=panel: self.toggle(pn, pl))
         self.desks.clicked.connect(self._left_click)
         self.desks.middle.connect(self.toggle_overview)
@@ -769,6 +774,7 @@ class TopBar(QWidget):
             "iconos": list(self.tray_buttons) if CFG["bandeja"] else [],
             "bandeja": [self.tray_pill] if CFG["bandeja"] else [],
             "estado": [self.status],
+            "buscar": [self.search_pill] if CFG["buscar"] else [],
         }
 
     def _place(self, widths):
@@ -796,7 +802,7 @@ class TopBar(QWidget):
 
     def relayout(self):
         h, y, live = self.height() - 4, 2, self.widgets()
-        enabled = {"app": CFG["mostrar_app"], "musica": CFG["musica"], "iconos": CFG["bandeja"]}
+        enabled = {"app": CFG["mostrar_app"], "musica": CFG["musica"], "iconos": CFG["bandeja"], "buscar": CFG["buscar"]}
 
         def width(name):
             if not live[name]:  # en modo edición se reserva un hueco para poder moverlo
@@ -808,13 +814,15 @@ class TopBar(QWidget):
         for level, hidden in ((2, ()), (1, ()), (0, ()), (0, ("monitor",)), (0, ("monitor", "musica")),
                               (0, ("monitor", "musica", "app")), (0, ("monitor", "musica", "app", "iconos"))):
             self.media_pill.level = level
+            self.search_pill.compact = level == 0  # si falta espacio, la búsqueda queda solo como lupa
             widths = {n: w for n in live if n not in hidden and (w := width(n))}
             placed, ok = self._place(widths)
             if ok:
                 break
         self.placed = [(n, z, QRect(x, y, w, h)) for n, z, x, w in placed]
         shown = {n: r for n, _, r in self.placed}
-        for pill in (self.desks, self.app, self.media_pill, self.clock, self.monitor, self.tray_pill, self.status):
+        for pill in (self.desks, self.app, self.media_pill, self.clock, self.monitor, self.tray_pill, self.status,
+                     self.search_pill):
             name = next((n for n, ws in live.items() if pill in ws and n in shown), None)
             if name:
                 pill.setGeometry(shown[name])
@@ -852,6 +860,7 @@ class TopBar(QWidget):
         return (self.popup_open() and self.popup_side != "down") or self.p_dock.isVisible()
 
     def close_panels(self):
+        self.dock.preview.close_preview()
         for p in (*self.panels, self.overview, self.popup):
             if p:
                 p.hide()
@@ -1153,6 +1162,7 @@ class TopBar(QWidget):
         self.dock.remove_appbar()
         self.appbar.remove()
         self.tray.stop()
+        self.p_search.shutdown()
         self.notify.hide()  # después de cerrar nuestra bandeja (ver _notify_visible)
 
     def quit(self):

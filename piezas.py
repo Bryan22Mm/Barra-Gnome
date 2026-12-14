@@ -40,7 +40,7 @@ CFG = {
     "barra_ancho": 100,            # % de la pantalla
     "barra_alto": 40,
     "orden": {"izquierda": ["boton", "app"], "centro": ["musica", "reloj"],
-              "derecha": ["monitor", "iconos", "bandeja", "estado"]},
+              "derecha": ["buscar", "monitor", "iconos", "bandeja", "estado"]},
     "mostrar_boton": True, "mostrar_app": True, "mostrar_reloj": True,
     "icono_izquierdo": "linea",    # linea, windows, tareas, puntos, texto, imagen
     "icono_imagen": "",
@@ -51,7 +51,10 @@ CFG = {
     "bandeja_visibles": ["barra"],  # iconos de bandeja a la vista, en orden
     "musica_ocultar_pausa": False,
     "musica_ancho": 130,
-    "musica": True, "monitor": True, "bandeja": True,
+    "musica": True, "monitor": True, "bandeja": True, "buscar": True,
+    "buscar_estilo": "barra",      # barra (campo de búsqueda) o icono (solo la lupa)
+    "buscar_filtro": "todo",       # todo, audio, zip, doc, exe, carpeta, imagen, video
+    "buscar_opciones": 0,          # mayúsculas 1, palabra completa 2, ruta 4, regex 8
     "reemplazar_barra": True, "menu_inicio": True,  # True: menú Inicio de Windows; False: Actividades al estilo GNOME
 }
 
@@ -143,6 +146,7 @@ def mono_pixmap(pm, color):
 
 def draw_icon(p, x, y, icon, size, dpr):
     """Dibuja un icono en color, o en blanco/negro si así está configurado."""
+    x, y = round(x * dpr) / dpr, round(y * dpr) / dpr  # en píxeles enteros: si no, se ve borroso
     pm = icon.pixmap(QSize(size, size), dpr)
     if T.mono:
         key = icon.cacheKey(), size, T.fg
@@ -246,9 +250,24 @@ QListWidget {{ background: transparent; border: none; outline: none; }}
 QListWidget::item {{ border-radius: 12px; padding: 8px 2px; }}
 QListWidget::item:hover {{ background: {t(24)}; }}
 QListWidget::item:selected {{ background: {t(40)}; color: {self.fg}; }}
+QTreeView {{ background: transparent; border: none; outline: none; }}
+QTreeView::item {{ padding: 3px 2px; border: none; }}
+QTreeView::item:hover {{ background: {t(20)}; }}
+QTreeView::item:selected {{ background: {t(42)}; color: {self.fg}; }}
+QHeaderView {{ background: transparent; }}
+QHeaderView::section {{ background: transparent; border: none; border-bottom: 1px solid {t(34)}; padding: 4px 6px;
+                        color: {dim}; font-size: 9pt; }}
+QHeaderView::section:hover {{ background: {t(20)}; }}
+QMenu {{ background: {"#26262a" if self.dark else "#ffffff"}; border: 1px solid {"#48484e" if self.dark else "#c8c8ce"};
+         padding: 4px; }}
+QMenu::item {{ padding: 6px 22px 6px 14px; border-radius: 4px; }}
+QMenu::item:selected {{ background: {t(30)}; }}
+QMenu::separator {{ height: 1px; background: {t(34)}; margin: 4px 8px; }}
+QScrollBar:horizontal {{ background: transparent; height: 8px; }}
+QScrollBar::handle:horizontal {{ background: {t(60)}; border-radius: 4px; min-width: 30px; }}
 QScrollBar:vertical {{ background: transparent; width: 8px; }}
 QScrollBar::handle:vertical {{ background: {t(60)}; border-radius: 4px; min-height: 30px; }}
-QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; }}
+QScrollBar::add-line, QScrollBar::sub-line {{ height: 0; width: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QSlider {{ background: transparent; }}
 QSlider::groove:horizontal {{ height: 4px; background: {t(50)}; border-radius: 2px; }}

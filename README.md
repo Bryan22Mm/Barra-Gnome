@@ -9,9 +9,16 @@ Barra y dock al estilo de Ubuntu (GNOME), translúcidos, para Windows 11. Sustit
 - **Barra superior:** aplicación activa con su menú, reloj y calendario, música, uso de CPU y RAM, bandeja del sistema y ajustes rápidos.
 - **Dock flotante:** aplicaciones fijadas y abiertas. Puede estar fijo, ocultarse si estorba u ocultarse siempre.
 - **Reproductor:** controles, progreso y visualizador en vivo. Funciona con Spotify, navegadores y cualquier aplicación que use los controles multimedia de Windows.
+- **Búsqueda de archivos:** resultados al instante mientras escribes, con filtros, orden por columna y la sintaxis de [Everything](https://www.voidtools.com/). Usa el índice de Everything si está abierto; si no, Windows Search.
 - **Actividades:** miniaturas de las ventanas, buscador y escritorios virtuales.
 - **Modo edición:** mueve los elementos de la barra y cambia su tamaño y sus iconos.
 - **Aspecto:** desenfoque, acrílico, transparente o sólido, con el color de acento y el tema de Windows.
+
+## Novedades en la versión 2.0
+
+- Búsqueda de archivos en la barra superior, al estilo de Everything, como campo de búsqueda o solo como icono.
+- Vistas previas en vivo de las ventanas al pasar el cursor por las aplicaciones del dock.
+- Los iconos de la bandeja ya no se ven borrosos con escalas como 125 %.
 
 ## Instalar
 
@@ -68,6 +75,7 @@ Desde el código: `python guardian.py --restaurar`
 | `dock.py` | Dock |
 | `actividades.py` | Vista de Actividades |
 | `musica.py`, `espectro.py` | Reproductor y visualizador |
+| `busqueda.py` | Búsqueda de archivos (Everything / Windows Search) |
 | `bandeja.py` | Iconos de bandeja y tecla Windows |
 | `guardian.py` | Oculta y restaura la barra de Windows |
 | `sistema.py` | Funciones de Windows |
