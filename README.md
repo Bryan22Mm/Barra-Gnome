@@ -4,7 +4,7 @@ Barra y dock al estilo de Ubuntu (GNOME), translúcidos, para Windows 11. Sustit
 
 **Autor:** Bryan Magos
 
-> **Versión 3.0: migrada a Rust.** Toda la aplicación se ha reescrito en Rust (carpeta [`Rust`](Rust)), con
+> **Versión 3.1 (desde la 3.0, migrada a Rust).** Toda la aplicación se ha reescrito en Rust (carpeta [`Rust`](Rust)), con
 > [egui](https://github.com/emilk/egui) para la interfaz y el crate oficial [`windows`](https://github.com/microsoft/windows-rs)
 > de Microsoft. Es un solo `.exe`, sin Python ni Qt, y usa la misma configuración que la versión anterior.
 > El código en Python de la versión 2.0 sigue en la raíz del repositorio.
@@ -18,6 +18,11 @@ Barra y dock al estilo de Ubuntu (GNOME), translúcidos, para Windows 11. Sustit
 - **Actividades:** miniaturas de las ventanas, buscador y escritorios virtuales.
 - **Modo edición:** mueve los elementos de la barra y cambia su tamaño y sus iconos.
 - **Aspecto:** desenfoque, acrílico, transparente o sólido, con el color de acento y el tema de Windows.
+
+## Novedades en la versión 3.1
+
+- **Menos consumo:** la barra solo se redibuja cuando algo cambia. En reposo usa alrededor del 1 % de un núcleo (antes, 14 %) y menos memoria, con el mismo diseño y las mismas funciones.
+- Corregido: al ir al escritorio, el dock aparecía en blanco durante unos segundos.
 
 ## Novedades en la versión 3.0
 
@@ -92,7 +97,7 @@ Desde el código: `barra_superior.exe --restaurar` (Rust) o `python guardian.py 
 
 | Archivo | Contenido |
 | --- | --- |
-| `Rust/` | **Versión 3.0 en Rust** (código en `Rust/src`, instalador en `Rust/instalador.iss`) |
+| `Rust/` | **Versión 3.1 en Rust** (código en `Rust/src`, instalador en `Rust/instalador.iss`) |
 | `inicio.py` | Punto de entrada del `.exe` |
 | `barra_superior.py` | Barra, ajustes rápidos y configuración |
 | `dock.py` | Dock |
@@ -107,4 +112,4 @@ Desde el código: `barra_superior.exe --restaurar` (Rust) o `python guardian.py 
 
 ## Créditos
 
-Tipografía [Audiowide](https://fonts.google.com/specimen/Audiowide), con licencia SIL Open Font License (`fuentes/Audiowide-OFL.txt`). La versión 3.0 está hecha con Rust, [egui/eframe](https://github.com/emilk/egui), [windows-rs](https://github.com/microsoft/windows-rs) y [sysinfo](https://github.com/GuillaumeGomez/sysinfo); la 2.0, con Qt for Python (PySide6).
+Tipografía [Audiowide](https://fonts.google.com/specimen/Audiowide), con licencia SIL Open Font License (`fuentes/Audiowide-OFL.txt`). Desde la 3.0 está hecha con Rust, [egui/eframe](https://github.com/emilk/egui), [windows-rs](https://github.com/microsoft/windows-rs) y [sysinfo](https://github.com/GuillaumeGomez/sysinfo); la 2.0, con Qt for Python (PySide6).

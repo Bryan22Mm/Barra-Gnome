@@ -1,6 +1,6 @@
 [package]
 name = "barra_superior"
-version = "3.0.0"
+version = "3.1.0"
 authors = ["Bryan Magos"]
 description = "Barra superior estilo Ubuntu (GNOME) para Windows 11, hecha con Rust"
 edition = "2024"

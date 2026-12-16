@@ -1,6 +1,6 @@
 # Barra superior — versión en Rust
 
-**Versión 3.0, hecha con Rust.** Migración a Rust de la barra estilo Ubuntu (GNOME). Autor: Bryan Magos.
+**Versión 3.1, hecha con Rust.** Migración a Rust de la barra estilo Ubuntu (GNOME). Autor: Bryan Magos.
 
 Usa **egui/eframe** para dibujar y el crate oficial **windows** de Microsoft para Win32/WinRT.
 Lee el mismo `config.json` que la versión de Python (`%LOCALAPPDATA%\BarraSuperior`) y usa el
@@ -38,6 +38,11 @@ ofrece acceso directo e inicio con Windows, y al desinstalar quita todo.
 
 Clic en el reloj, CPU/RAM o los iconos de estado abre su panel; clic derecho en la barra abre la
 configuración (sobre el reproductor, sus opciones) y la tecla Windows abre las Actividades.
+
+Novedades de la 3.1:
+
+- Mucho menos consumo de procesador y memoria (ver *Consumo de recursos*).
+- Corregido: al ir al escritorio, el dock aparecía en blanco durante unos segundos.
 
 Novedades de la 3.0:
 
