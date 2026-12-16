@@ -164,16 +164,24 @@ struct Viewport {
 /// PARCHE (Barra superior): pintar con OpenGL una ventana cuesta bastante CPU (cambio de
 /// contexto e intercambio de búferes), y egui repinta todas las ventanas en cada fotograma.
 /// Si lo que hay que dibujar es idéntico a lo último que se pintó, la ventana ya lo muestra:
-/// se salta el pintado. Por si Windows hubiera perdido el contenido, se repinta igual cada poco.
+/// se salta el pintado. Una ventana que se oculta pierde su contenido, así que al volver a
+/// mostrarse (o dejar de estar tapada) se repinta siempre; y por si acaso, cada poco.
 struct LastPaint {
     shapes: Vec<egui::epaint::ClippedShape>,
     size: [u32; 2],
     pixels_per_point: f32,
     clear_color: [f32; 4],
     at: Instant,
+    /// ¿Estaba a la vista en el último fotograma, pintado o no?
+    shown: bool,
 }
 
-const REPAINT_ANYWAY: std::time::Duration = std::time::Duration::from_secs(3);
+/// ¿La ventana está a la vista (ni oculta ni minimizada)?
+fn window_shown(window: &Window) -> bool {
+    window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false)
+}
+
+const REPAINT_ANYWAY: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// ¿Se puede saltar el pintado? Si no, se apunta lo que se va a pintar.
 fn skip_unchanged_paint(
@@ -183,8 +191,15 @@ fn skip_unchanged_paint(
     pixels_per_point: f32,
     clear_color: [f32; 4],
     no_texture_changes: bool,
+    shown: bool,
 ) -> bool {
+    // oculta: no hay nada que ver (al mostrarse se repinta)
+    let was_shown = last.as_mut().is_some_and(|l| std::mem::replace(&mut l.shown, shown));
+    if !shown && no_texture_changes {
+        return true;
+    }
     let same = no_texture_changes
+        && was_shown
         && last.as_ref().is_some_and(|l| {
             l.at.elapsed() < REPAINT_ANYWAY
                 && l.size == size
@@ -199,6 +214,7 @@ fn skip_unchanged_paint(
             pixels_per_point,
             clear_color,
             at: Instant::now(),
+            shown,
         });
     }
     same
@@ -926,7 +942,7 @@ impl GlowWinitRunning<'_> {
             let size: [u32; 2] = window.inner_size().into();
             let clear: [f32; 4] = clear_color.into();
             skip_unchanged_paint(&mut viewport.last_paint, &shapes, size, pixels_per_point, clear,
-                                 pending_deltas.is_empty())
+                                 pending_deltas.is_empty(), window_shown(&window))
         };
         if is_visible && !skip {
             let clipped_primitives = integration.egui_ctx.tessellate(shapes, pixels_per_point);
@@ -1126,6 +1142,9 @@ impl GlowWinitRunning<'_> {
                     && let Some(viewport) = glutin.viewports.get_mut(&viewport_id)
                 {
                     viewport.info.occluded = Some(*is_occluded);
+                    if !*is_occluded {
+                        viewport.last_paint = None; // PARCHE: vuelve a la vista, repintar
+                    }
                 }
             }
 
@@ -1880,7 +1899,8 @@ fn render_immediate_viewport(
         Some(window) => {
             let size: [u32; 2] = window.inner_size().into();
             let no_textures = viewport.pending_delta.is_empty();
-            skip_unchanged_paint(&mut viewport.last_paint, &shapes, size, pixels_per_point, [0.0; 4], no_textures)
+            let shown = window_shown(&window);
+            skip_unchanged_paint(&mut viewport.last_paint, &shapes, size, pixels_per_point, [0.0; 4], no_textures, shown)
                 .then_some(window)
         }
         None => None,
