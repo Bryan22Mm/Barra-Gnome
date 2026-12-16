@@ -4,6 +4,11 @@ Barra y dock al estilo de Ubuntu (GNOME), translúcidos, para Windows 11. Sustit
 
 **Autor:** Bryan Magos
 
+> **Versión 3.0: migrada a Rust.** Toda la aplicación se ha reescrito en Rust (carpeta [`Rust`](Rust)), con
+> [egui](https://github.com/emilk/egui) para la interfaz y el crate oficial [`windows`](https://github.com/microsoft/windows-rs)
+> de Microsoft. Es un solo `.exe`, sin Python ni Qt, y usa la misma configuración que la versión anterior.
+> El código en Python de la versión 2.0 sigue en la raíz del repositorio.
+
 ## Qué incluye
 
 - **Barra superior:** aplicación activa con su menú, reloj y calendario, música, uso de CPU y RAM, bandeja del sistema y ajustes rápidos.
@@ -13,6 +18,14 @@ Barra y dock al estilo de Ubuntu (GNOME), translúcidos, para Windows 11. Sustit
 - **Actividades:** miniaturas de las ventanas, buscador y escritorios virtuales.
 - **Modo edición:** mueve los elementos de la barra y cambia su tamaño y sus iconos.
 - **Aspecto:** desenfoque, acrílico, transparente o sólido, con el color de acento y el tema de Windows.
+
+## Novedades en la versión 3.0
+
+- **Migrada a Rust:** un solo ejecutable, más ligero y rápido al arrancar, con el mismo diseño y las mismas funciones.
+- Botón **Mostrar escritorio** en la esquina superior derecha de la barra: un clic minimiza todo y muestra el escritorio, como en la barra de tareas de Windows.
+- El dock se asoma al minimizar una ventana y mientras el menú Inicio está abierto.
+- El modo edición ya no se cierra al arrastrar los elementos de la barra.
+- Icono y datos de versión en el `.exe`.
 
 ## Novedades en la versión 2.0
 
@@ -26,7 +39,16 @@ Necesitas Windows 11 de 64 bits. Descarga `Instalar Barra superior.exe` desde la
 
 El programa no tiene firma digital, así que Windows puede mostrar "Windows protegió su PC". Para continuar: *Más información → Ejecutar de todas formas*.
 
-## Ejecutar desde el código
+## Compilar la versión en Rust
+
+1. `winget install Rustlang.Rustup` y luego `rustup default stable-x86_64-pc-windows-gnu`
+2. `winget install BrechtSanders.WinLibs.POSIX.UCRT` (MinGW)
+3. `winget install JRSoftware.InnoSetup` (solo para el instalador)
+4. En la carpeta `Rust`: `compilar.cmd` crea `target\release\barra_superior.exe` y `crear_instalador.cmd` crea `produccion\Instalar Barra superior.exe`.
+
+Más detalles en [`Rust/LEEME.md`](Rust/LEEME.md).
+
+## Ejecutar la versión 2.0 (Python) desde el código
 
 Con Python 3.14:
 
@@ -35,7 +57,7 @@ python -m pip install -r requirements.txt
 pythonw barra_superior.py
 ```
 
-## Crear el instalador
+## Crear el instalador de la versión 2.0 (Python)
 
 ```powershell
 python -m pip install pyinstaller
@@ -53,7 +75,7 @@ Un proceso guardián la restaura si el programa se cierra de golpe. Para hacerlo
 "%LOCALAPPDATA%\Programs\BarraSuperior\BarraSuperior.exe" --restaurar
 ```
 
-Desde el código: `python guardian.py --restaurar`
+Desde el código: `barra_superior.exe --restaurar` (Rust) o `python guardian.py --restaurar` (Python)
 
 ## Limitaciones
 
@@ -70,6 +92,7 @@ Desde el código: `python guardian.py --restaurar`
 
 | Archivo | Contenido |
 | --- | --- |
+| `Rust/` | **Versión 3.0 en Rust** (código en `Rust/src`, instalador en `Rust/instalador.iss`) |
 | `inicio.py` | Punto de entrada del `.exe` |
 | `barra_superior.py` | Barra, ajustes rápidos y configuración |
 | `dock.py` | Dock |
@@ -84,4 +107,4 @@ Desde el código: `python guardian.py --restaurar`
 
 ## Créditos
 
-Tipografía [Audiowide](https://fonts.google.com/specimen/Audiowide), con licencia SIL Open Font License (`fuentes/Audiowide-OFL.txt`). Interfaz hecha con Qt for Python (PySide6).
+Tipografía [Audiowide](https://fonts.google.com/specimen/Audiowide), con licencia SIL Open Font License (`fuentes/Audiowide-OFL.txt`). La versión 3.0 está hecha con Rust, [egui/eframe](https://github.com/emilk/egui), [windows-rs](https://github.com/microsoft/windows-rs) y [sysinfo](https://github.com/GuillaumeGomez/sysinfo); la 2.0, con Qt for Python (PySide6).

@@ -1,0 +1,19 @@
+[package]
+name = "barra_superior"
+version = "3.0.0"
+authors = ["Bryan Magos"]
+description = "Barra superior estilo Ubuntu (GNOME) para Windows 11, hecha con Rust"
+edition = "2024"
+
+[dependencies]
+eframe = { version = "0.38.0", default-features = false, features = ["glow", "default_fonts"] }
+windows-core = "0.101.0"
+serde_json = "1.0.157"
+sysinfo = "0.40.5"
+windows = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Threading", "Win32_System_Registry", "Win32_System_Power", "Win32_System_Com", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints", "Win32_UI_Input_KeyboardAndMouse", "Win32_Storage_FileSystem", "Win32_System_ProcessStatus", "Win32_UI_HiDpi", "Win32_Security", "Networking_Connectivity", "Win32_System_SystemInformation", "Win32_System_LibraryLoader", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_Storage_Packaging_Appx", "Win32_UI_Shell_PropertiesSystem", "Win32_Storage_EnhancedStorage", "Win32_UI_Shell_Common", "Media", "Media_Control", "Storage", "Storage_Streams", "Graphics", "Graphics_Imaging", "Foundation", "Win32_System_Ole", "Win32_System_SystemServices", "Win32_System_Time", "Win32_System_Memory", "Win32_System_Shutdown", "Devices_Radios", "Foundation_Collections", "Win32_System_Wmi"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
