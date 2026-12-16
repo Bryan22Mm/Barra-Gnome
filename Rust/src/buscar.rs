@@ -289,7 +289,7 @@ fn send(own: HWND, req: u32, text: &str, flags: u32, sort: u32, offset: u32) {
 // Solo carpetas indexadas y sin sintaxis de Everything. Se usa ADO por IDispatch, como en Python.
 use crate::com::{Var, call, get, invoke, var_i4, var_str};
 fn windows_search(req: u32, text: String, sort: u32) {
-    std::thread::spawn(move || {
+    crate::spawn("busqueda", move || {
         let rows = unsafe { ws_run(&text, sort) };
         match rows {
             Ok(rows) => answer(Answer { req, total: rows.len(), offset: 0, rows: Some(rows), everything: false }),
@@ -567,7 +567,7 @@ impl Search {
             return;
         }
         if !self.searcher.running() {
-            self.searcher.start_with(searcher_setup, searcher_teardown);
+            self.searcher.start_with("everything", searcher_setup, searcher_teardown);
         }
         PENDING.lock().unwrap().push((req, text, flags, sort, offset));
         let h = SEARCH_HWND.load(SeqCst);

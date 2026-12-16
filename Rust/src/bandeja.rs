@@ -22,7 +22,7 @@ use windows::Win32::UI::Shell::{
     NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{PCWSTR, w};
+use windows::core::w;
 
 const WM_MASK: u32 = 0x8001;
 const MASK_KEY: u8 = 0xE8; // código de tecla sin asignar
@@ -46,6 +46,23 @@ pub(crate) fn wake() {
     }
 }
 
+/// Como wake(), pero dentro de un rato (varios avisos seguidos se juntan en un solo fotograma).
+pub(crate) fn wake_after(d: Duration) {
+    if let Some(c) = CTX.get() {
+        c.request_repaint_after(d);
+    }
+}
+
+/// ¿Es la barra de tareas de Explorer? (no la nuestra)
+pub(crate) fn is_taskbar(h: HWND) -> bool {
+    if h.0 as isize == TRAY_WINDOW.load(SeqCst) {
+        return false;
+    }
+    let mut buf = [0u16; 32];
+    let n = unsafe { GetClassNameW(h, &mut buf) } as usize;
+    String::from_utf16_lossy(&buf[..n]) == "Shell_TrayWnd"
+}
+
 pub(crate) fn instance() -> HINSTANCE {
     unsafe { GetModuleHandleW(None).map(Into::into).unwrap_or_default() }
 }
@@ -57,9 +74,9 @@ struct LoopThread {
 }
 
 impl LoopThread {
-    fn start(setup: fn(u32) -> bool, teardown: fn()) -> Option<Self> {
+    fn start(name: &str, setup: fn(u32) -> bool, teardown: fn()) -> Option<Self> {
         let (tx, rx) = mpsc::channel();
-        let handle = std::thread::spawn(move || unsafe {
+        let handle = crate::spawn(name, move || unsafe {
             let tid = GetCurrentThreadId();
             let mut msg = MSG::default();
             let _ = PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE); // crea la cola de mensajes
@@ -107,9 +124,9 @@ impl Service {
     }
 
     /// Hilo con su propia ventana o gancho: setup() lo prepara y teardown() lo deshace.
-    pub fn start_with(&mut self, setup: fn(u32) -> bool, teardown: fn()) {
+    pub fn start_with(&mut self, name: &str, setup: fn(u32) -> bool, teardown: fn()) {
         if self.0.is_none() {
-            self.0 = LoopThread::start(setup, teardown);
+            self.0 = LoopThread::start(name, setup, teardown);
         }
     }
 }
@@ -145,7 +162,7 @@ pub fn icons() -> (u64, Vec<TrayIcon>) {
 
 pub fn start_tray(s: &mut Service) {
     if s.0.is_none() {
-        s.0 = LoopThread::start(host_setup, host_teardown);
+        s.0 = LoopThread::start("bandeja", host_setup, host_teardown);
     }
 }
 
@@ -155,13 +172,26 @@ fn to_front(h: HWND) {
     }
 }
 
-/// Explorer vuelve a ponerse delante de vez en cuando: la barra llama a esto cada medio segundo.
-pub fn keep_front() {
+/// Explorer vuelve a ponerse delante de vez en cuando: un temporizador del hilo de la bandeja
+/// mira cada medio segundo si su barra está por encima de la nuestra. Se recorren solo las
+/// ventanas que hay delante (pocas: la nuestra está casi arriba del todo).
+fn keep_front() {
     let h = TRAY_WINDOW.load(SeqCst);
-    if h != 0 {
-        let own = HWND(h as *mut c_void);
-        if unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()).ok() } != Some(own) {
-            to_front(own);
+    if h == 0 {
+        return;
+    }
+    let own = HWND(h as *mut c_void);
+    let mut cur = own;
+    for _ in 0..400 {
+        match unsafe { GetWindow(cur, GW_HWNDPREV) } {
+            Ok(prev) if !prev.is_invalid() => {
+                if is_taskbar(prev) {
+                    to_front(own);
+                    return;
+                }
+                cur = prev;
+            }
+            _ => return,
         }
     }
 }
@@ -186,6 +216,7 @@ fn host_setup(_tid: u32) -> bool {
         let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None);
         to_front(h);
         SetTimer(Some(h), 1, 1000, None);
+        SetTimer(Some(h), 2, 500, None);
         TICKS.store(0, SeqCst);
         ICONS.lock().unwrap().clear();
         TRAY_WINDOW.store(h.0 as isize, SeqCst);
@@ -225,6 +256,10 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             }
             return LRESULT(if handled { 1 } else { res as isize });
         }
+        if msg == WM_TIMER && wp.0 == 2 {
+            keep_front();
+            return LRESULT(0);
+        }
         if msg == WM_TIMER {
             let t = TICKS.fetch_add(1, SeqCst) + 1;
             let empty = ICONS.lock().unwrap().is_empty();
@@ -234,7 +269,6 @@ unsafe extern "system" fn host_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
                 let _ = SendNotifyMessageW(HWND(0xFFFF as *mut c_void), RegisterWindowMessageW(w!("TaskbarCreated")),
                                            WPARAM(0), LPARAM(0));
             }
-            keep_front();
             let dead = {
                 let mut icons = ICONS.lock().unwrap();
                 let before = icons.len();
@@ -416,7 +450,7 @@ static PRESSED: AtomicBool = AtomicBool::new(false);
 
 pub fn start_win_key(s: &mut Service) {
     if s.0.is_none() {
-        s.0 = LoopThread::start(wk_setup, wk_teardown);
+        s.0 = LoopThread::start("tecla Windows", wk_setup, wk_teardown);
     }
 }
 
@@ -495,7 +529,7 @@ pub static TASKBAR_REPLACED: AtomicBool = AtomicBool::new(true);
 
 pub fn start_notify(s: &mut Service) {
     if s.0.is_none() {
-        s.0 = LoopThread::start(notify_setup, notify_teardown);
+        s.0 = LoopThread::start("icono propio", notify_setup, notify_teardown);
     }
 }
 

@@ -335,7 +335,7 @@ impl IconLoader {
     pub fn new() -> Self {
         let (tx, jobs) = channel::<(String, String)>();
         let (done, rx) = channel();
-        std::thread::spawn(move || {
+        crate::spawn("iconos", move || {
             unsafe {
                 let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             }
@@ -349,6 +349,7 @@ impl IconLoader {
                 if done.send((key, img)).is_err() {
                     break;
                 }
+                crate::bandeja::wake();
             }
         });
         IconLoader { tx, rx }

@@ -5,6 +5,7 @@
 #![windows_subsystem = "windows"]
 
 mod actividades;
+mod avisos;
 mod bandeja;
 mod barra;
 mod buscar;
@@ -24,6 +25,15 @@ use std::sync::atomic::{AtomicIsize, Ordering};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::core::PCWSTR;
+
+/// Hilo con nombre (se ve en el Administrador de tareas y en los depuradores).
+pub fn spawn<F, T>(name: &str, f: F) -> std::thread::JoinHandle<T>
+where
+    F: FnOnce() -> T + Send + 'static,
+    T: Send + 'static,
+{
+    std::thread::Builder::new().name(format!("barra: {name}")).spawn(f).expect("no se pudo crear un hilo")
+}
 
 static MUTEX: AtomicIsize = AtomicIsize::new(0);
 

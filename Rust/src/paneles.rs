@@ -310,7 +310,7 @@ type Radios = Arc<Mutex<Option<HashMap<&'static str, bool>>>>;
 
 /// Wi-Fi y Bluetooth (WinRT). set: radio que se enciende o se apaga.
 fn radios(out: Radios, set: Option<(&'static str, bool)>) {
-    std::thread::spawn(move || {
+    crate::spawn("paneles", move || {
         use windows::Devices::Radios::{Radio, RadioKind, RadioState};
         unsafe {
             let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
@@ -342,7 +342,7 @@ fn radios(out: Radios, set: Option<(&'static str, bool)>) {
 
 /// Los 5 programas que más consumen, cada 2 s mientras el panel de recursos está abierto.
 fn top_processes(out: Arc<Mutex<Vec<(String, f32, u64)>>>, running: Arc<AtomicBool>) {
-    std::thread::spawn(move || {
+    crate::spawn("paneles", move || {
         use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
         let Ok(mut sys) = System::new() else { return };
         let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1) as f32;
@@ -465,7 +465,7 @@ impl Panels {
                 radios(self.radios.clone(), None);
                 let b = self.bright.clone();
                 *b.lock().unwrap() = None;
-                std::thread::spawn(move || {
+                crate::spawn("paneles", move || {
                     *b.lock().unwrap() = Some(crate::com::brightness());
                     crate::bandeja::wake();
                 });

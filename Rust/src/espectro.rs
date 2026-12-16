@@ -32,7 +32,7 @@ impl Spectrum {
         if on && !self.started {
             self.started = true;
             let (flag, out) = (self.on.clone(), self.levels.clone());
-            std::thread::spawn(move || run(flag, out));
+            crate::spawn("visualizador", move || run(flag, out));
         }
         if !on {
             *self.levels.lock().unwrap() = [0.0; BANDS];

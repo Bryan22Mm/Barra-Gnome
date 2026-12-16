@@ -170,6 +170,11 @@ pub fn start_watch() {
 }
 
 fn watch(pid: u32) {
+    // este proceso solo espera: que devuelva la memoria que usó al arrancar
+    unsafe {
+        let _ = windows::Win32::System::ProcessStatus::EmptyWorkingSet(
+            windows::Win32::System::Threading::GetCurrentProcess());
+    }
     unsafe {
         if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
             WaitForSingleObject(h, INFINITE);

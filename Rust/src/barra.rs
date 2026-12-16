@@ -112,7 +112,12 @@ pub fn install_fonts(ctx: &egui::Context) {
     let dir = std::path::Path::new(r"C:\Windows\Fonts");
     let mut add = |name: &str, files: &[&str]| -> bool {
         for f in files {
-            if let Ok(bytes) = std::fs::read(dir.join(f)) {
+            let path = dir.join(f);
+            if let Some(bytes) = so::map_file(&path) {
+                fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
+                return true;
+            }
+            if let Ok(bytes) = std::fs::read(&path) {
                 fonts.font_data.insert(name.into(), Arc::new(FontData::from_owned(bytes)));
                 return true;
             }
@@ -155,6 +160,7 @@ struct Status {
 }
 
 pub struct Bar {
+    last_fg: Option<HWND>,
     cfg: Config,
     theme: Theme,
     hwnd: Option<HWND>,
@@ -183,6 +189,9 @@ pub struct Bar {
     tray: Service,
     winkey: Service,
     notify: Service,
+    avisos: Service,
+    last_net: Option<Instant>,
+    last_net_bytes: Option<Instant>,
     tray_icons: Vec<TrayIcon>,
     tray_version: u64,
     tray_tex: HashMap<String, (u64, TextureHandle)>,
@@ -250,6 +259,9 @@ impl Bar {
             tray: Service::default(),
             winkey: Service::default(),
             notify: Service::default(),
+            avisos: Service::default(),
+            last_net: None,
+            last_net_bytes: None,
             tray_icons: Vec::new(),
             tray_version: 0,
             tray_tex: HashMap::new(),
@@ -265,6 +277,7 @@ impl Bar {
             slots: HashMap::new(),
             edit_drag: None,
             left_image: None,
+            last_fg: None,
             quitting: false,
         }
     }
@@ -274,7 +287,9 @@ impl Bar {
     }
 
     // ---- ventana: posición, espacio reservado, efecto
-    fn tick_window(&mut self) {
+    /// `thorough`: también los servicios, la barra de Windows y el espacio reservado (hablar con
+    /// Explorer cuesta). Si solo se movió una ventana basta con mirar la pantalla completa.
+    fn tick_window(&mut self, thorough: bool) {
         let Some(h) = self.hwnd.or_else(|| so::own_window(TITLE)) else { return };
         if self.hwnd.is_none() {
             so::make_tool_window(h);
@@ -282,17 +297,21 @@ impl Bar {
         }
         let scale = so::dpi_scale(h);
         self.scale = scale;
-        self.apply_system();
-        // la barra de Windows se oculta: el dock la sustituye
-        if self.cfg.flag("reemplazar_barra") {
-            guardian::keep_hidden();
-        } else {
-            guardian::restore();
-        }
         let height = (self.bar_height() as f32 * scale).round() as i32;
-        let ab = self.appbar.get_or_insert_with(|| AppBar::new(h, so::ABE_TOP, height));
-        ab.size = height;
-        ab.sync();
+        if thorough || self.appbar.as_ref().is_none_or(|ab| ab.size != height) {
+            self.apply_system();
+            // la barra de Windows se oculta: el dock la sustituye
+            if self.cfg.flag("reemplazar_barra") {
+                guardian::keep_hidden();
+            } else {
+                guardian::restore();
+            }
+            let ab = self.appbar.get_or_insert_with(|| AppBar::new(h, so::ABE_TOP, height));
+            ab.size = height;
+            ab.sync();
+            self.desktops = so::desktops();
+        }
+        let Some(ab) = self.appbar.as_ref() else { return };
         // en pantalla completa (vídeos, juegos) la barra se aparta
         let full = so::foreground_is_fullscreen(h);
         if full != self.hidden {
@@ -318,11 +337,20 @@ impl Bar {
             so::round_corners(h, shape.1);
             self.shape = Some(shape);
         }
-        self.desktops = so::desktops();
     }
 
     fn tick_app(&mut self, ctx: &egui::Context) {
+        // misma ventana activa que en la pasada anterior: nada que preguntar
+        let h = unsafe { windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow() };
+        let uwp_title = self.app.exe.to_lowercase().ends_with("\\applicationframehost.exe");
+        if self.last_fg == Some(h) && !uwp_title {
+            return;
+        }
+        self.last_fg = Some(h);
         let Some(fg) = so::foreground() else { return };
+        if fg.exe.is_empty() {
+            self.last_fg = None; // se vuelve a intentar en la próxima pasada
+        }
         if Some(fg.hwnd) == self.hwnd || fg.exe.is_empty() || std::process::id() == so::window_pid(fg.hwnd) {
             return; // nuestras propias ventanas no cuentan
         }
@@ -359,6 +387,12 @@ impl Bar {
         s.mem_total = self.sys.total_memory();
         s.mem_used = s.mem_total.saturating_sub(self.sys.available_memory());
         s.mem_pct = self.ram;
+        // disco y velocidad de red solo se ven en el panel de recursos: se miden con él abierto
+        let monitor = self.panels.kind() == Some(Kind::Monitor);
+        if !monitor {
+            self.last_net_bytes = None;
+            return;
+        }
         if let Some(disks) = self.disks.as_mut() {
             disks.refresh(true);
             let sys_drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()).to_uppercase();
@@ -370,12 +404,23 @@ impl Bar {
         if let Some(nets) = self.networks.as_mut() {
             nets.refresh(true);
             let (rx, tx) = nets.iter().fold((0u64, 0u64), |(a, b), (_, n)| (a + n.received(), b + n.transmitted()));
-            (s.down, s.up) = (rx as f64 / 2.0, tx as f64 / 2.0);
+            // bytes desde la medida anterior; la primera vez con el panel abierto no hay referencia
+            match self.last_net_bytes.replace(Instant::now()) {
+                Some(t) => {
+                    let secs = t.elapsed().as_secs_f64().max(0.1);
+                    (s.down, s.up) = (rx as f64 / secs, tx as f64 / secs);
+                }
+                None => (s.down, s.up) = (0.0, 0.0),
+            }
         }
     }
 
     fn tick_status(&mut self) {
-        self.status.net = so::network();
+        // la conexión avisa cuando cambia; la señal del Wi-Fi se repasa cada medio minuto
+        if so::network_changed() || self.last_net.is_none_or(|t| t.elapsed() >= Duration::from_secs(30)) {
+            self.last_net = Some(Instant::now());
+            self.status.net = so::network();
+        }
         self.status.volume = self.volume.get();
         self.status.battery = so::battery();
     }
@@ -676,6 +721,15 @@ impl Bar {
         if !was {
             let a = anchor.unwrap_or_else(|| self.anchor_for(kind));
             self.panels.toggle(kind, a);
+            if kind == Kind::Monitor {
+                // referencia para medir la red: la primera medida llega medio segundo después
+                if let Some(nets) = self.networks.as_mut() {
+                    nets.refresh(true);
+                }
+                self.last_net_bytes = Some(Instant::now());
+                (self.stats.down, self.stats.up) = (0.0, 0.0);
+                self.last_stats = Instant::now().checked_sub(Duration::from_millis(1500));
+            }
         }
     }
 
@@ -974,7 +1028,7 @@ impl Bar {
             bandeja::start_win_key(&mut self.winkey);
         }
         bandeja::start_notify(&mut self.notify);
-        bandeja::keep_front();
+        crate::avisos::start(&mut self.avisos);
         bandeja::TASKBAR_REPLACED.store(self.cfg.flag("reemplazar_barra"), std::sync::atomic::Ordering::SeqCst);
     }
 
@@ -1225,6 +1279,7 @@ impl Bar {
         self.winkey.stop();
         self.tray.stop();
         self.notify.stop(); // después de cerrar nuestra bandeja
+        self.avisos.stop();
         self.dock.shutdown();
         if let Some(ab) = self.appbar.as_mut() {
             ab.remove();
@@ -1246,7 +1301,14 @@ impl eframe::App for Bar {
             return;
         }
         let due = |t: &Option<Instant>, ms: u64| t.is_none_or(|t| t.elapsed() >= Duration::from_millis(ms));
-        if due(&self.last_window, 500) {
+        // los avisos de Windows adelantan las comprobaciones: sin ellos basta con mirar de vez en cuando
+        let changed = crate::avisos::take_changed();
+        if changed {
+            self.dock.windows_changed();
+        }
+        let moved = crate::avisos::take_moved();
+        let periodic = due(&self.last_window, 500);
+        if periodic {
             self.last_window = Some(Instant::now());
             if self.cfg.reload_if_changed() {
                 self.shape = None;
@@ -1254,7 +1316,9 @@ impl eframe::App for Bar {
             if self.theme.sync() {
                 self.shape = None;
             }
-            self.tick_window();
+        }
+        if periodic || changed || moved {
+            self.tick_window(periodic || changed);
         }
         if due(&self.last_stats, 2000) {
             self.last_stats = Some(Instant::now());
@@ -1288,7 +1352,11 @@ impl eframe::App for Bar {
                 }
             }
         }
-        ctx.request_repaint_after(Duration::from_millis(250));
+        // en reposo solo cambian los datos (cada 2 s) y el reloj (cada minuto); lo demás llega por avisos
+        let stats_in = self.last_stats.map_or(0, |t| 2000u64.saturating_sub(t.elapsed().as_millis() as u64));
+        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        let minute_in = (60 - t.wSecond as u64) * 1000 - t.wMilliseconds as u64 + 20;
+        ctx.request_repaint_after(Duration::from_millis(stats_in.min(minute_in).max(50)));
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

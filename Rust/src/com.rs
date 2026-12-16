@@ -149,7 +149,7 @@ pub fn set_brightness(pct: u32) {
     if BUSY.swap(true, SeqCst) {
         return;
     }
-    std::thread::spawn(|| {
+    crate::spawn("brillo", || {
         loop {
             let v = TARGET.swap(-1, SeqCst);
             if v < 0 {

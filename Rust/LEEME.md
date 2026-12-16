@@ -47,3 +47,25 @@ Novedades de la 3.0:
 - En el modo edición se pueden arrastrar los elementos de la barra sin que se cierre.
 - Para un efecto como TranslucentTB (desenfoque sin tinte): Efecto *Desenfoque* y opacidad de la
   barra en 0.
+
+## Consumo de recursos
+
+La barra solo se vuelve a dibujar cuando algo cambia: ventanas que se abren, cierran, minimizan
+o cambian de foco llegan como eventos de Windows (`src/avisos.rs`, con `SetWinEventHook`) en vez
+de consultarse muchas veces por segundo. El dock oculto vigila el borde con un temporizador ligero,
+la reserva de espacio (AppBar) se sincroniza cada medio segundo, el disco y la red se miden solo con
+el monitor abierto y las fuentes se mapean en memoria en lugar de copiarse.
+
+`vendor/eframe` es eframe 0.38 con un parche pequeño (explicado en `vendor/eframe/PARCHE.md`): si
+una ventana no cambió desde el último fotograma, no la vuelve a pintar con OpenGL.
+
+Medido con la misma configuración (dock inteligente, acrílico), antes y después de optimizar:
+
+| | Antes | Después |
+| --- | --- | --- |
+| CPU en reposo, dock inteligente | 14,3 % de un núcleo | 0,8 % |
+| CPU en reposo, dock fijo | 6,9 % | 1,5 % |
+| CPU con el visualizador de música | ~26 % | ~9,5 % |
+| Memoria (conjunto de trabajo) | 136 MB | 119 MB |
+| Memoria privada | 68 MB | 60 MB |
+| Guardián | 8,6 MB | 0,3 MB |

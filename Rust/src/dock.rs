@@ -83,6 +83,7 @@ pub struct Dock {
     /// ventanas minimizadas en la pasada anterior y hasta cuándo se asoma el dock al minimizar una
     minimized: std::collections::HashSet<isize>,
     peek_until: Option<Instant>,
+    last_appbar: Option<Instant>,
     minimized_seen: bool,
     last_frame: Instant,
     last_groups: Option<Instant>,
@@ -98,8 +99,9 @@ pub struct Dock {
 impl Dock {
     pub fn new() -> Self {
         let (tx, rx) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
+        crate::spawn("catalogo", move || {
             let _ = tx.send(vw::load_catalog());
+            crate::bandeja::wake();
         });
         Dock {
             requests: Vec::new(),
@@ -117,6 +119,7 @@ impl Dock {
             last_inside: Instant::now(),
             minimized: Default::default(),
             peek_until: None,
+            last_appbar: None,
             minimized_seen: false,
             last_frame: Instant::now(),
             last_groups: None,
@@ -131,6 +134,11 @@ impl Dock {
     }
 
     // ---- datos
+    /// Se abrió, cerró o minimizó alguna ventana: la lista se vuelve a leer en la próxima pasada.
+    pub fn windows_changed(&mut self) {
+        self.last_groups = None;
+    }
+
     fn poll(&mut self, ctx: &egui::Context, cfg: &mut Config) {
         if let Some(rx) = &self.catalog {
             if let Ok(apps) = rx.try_recv() {
@@ -147,6 +155,7 @@ impl Dock {
         if self.last_groups.is_none_or(|t| t.elapsed() >= Duration::from_millis(250)) {
             self.last_groups = Some(Instant::now());
             self.groups = self.windows.groups();
+            crate::avisos::set_known(self.groups.iter().flat_map(|(_, w)| w.iter().map(|(h, _)| *h)));
         }
         if self.last_trash.is_none_or(|t| t.elapsed() >= Duration::from_secs(4)) {
             self.last_trash = Some(Instant::now());
@@ -352,11 +361,16 @@ impl Dock {
         if cfg.str("dock_modo") == "fijo" && !fullscreen {
             if let Some(h) = self.hwnd {
                 let ab = self.appbar.get_or_insert_with(|| AppBar::new(h, edge, size));
-                ab.size = size;
-                ab.sync();
+                // hablar con Explorer cuesta: basta con repasarlo dos veces por segundo o si cambia
+                if ab.size != size || self.last_appbar.is_none_or(|t| t.elapsed() >= Duration::from_millis(500)) {
+                    ab.size = size;
+                    ab.sync();
+                    self.last_appbar = Some(Instant::now());
+                }
             }
         } else if let Some(mut ab) = self.appbar.take() {
             ab.remove();
+            self.last_appbar = None;
         }
 
         // animación al mostrar u ocultar
@@ -542,8 +556,26 @@ impl Dock {
         // vistas previas al pasar el mouse
         self.update_preview(ctx, cfg, &items, &slots, hovered, rect, vertical, scale, theme, &icons);
 
-        let busy = animating || hovered.is_some() || self.preview.is_some() || cfg.str("dock_modo") != "fijo";
-        ctx.request_repaint_after(Duration::from_millis(if busy { 30 } else { 250 }));
+        // fotogramas solo mientras se mueve o tiene el cursor encima; si no, cuando venza algún plazo
+        let busy = animating || hovered.is_some() || self.preview.is_some() || self.dragging.is_some();
+        if busy {
+            ctx.request_repaint_after(Duration::from_millis(30));
+        } else {
+            let now = Instant::now();
+            let mut wait = Duration::from_secs(4); // papelera
+            if let Some(t) = self.peek_until.filter(|t| *t > now) {
+                wait = wait.min(t - now + Duration::from_millis(10));
+            }
+            let since = self.last_inside.elapsed();
+            if since < Duration::from_millis(400) {
+                wait = wait.min(Duration::from_millis(410) - since);
+            }
+            ctx.request_repaint_after(wait);
+        }
+        // escondido: el borde de la pantalla lo despierta
+        let watch = if cfg.str("dock_modo") == "fijo" || self.hidden_amount <= 0.0 { 0 }
+                    else if vertical { 1 } else { 2 };
+        crate::avisos::watch_edge(watch, (40.0 * scale) as i32);
     }
 
     fn item_anchor(slot: &(f32, f32), dock: RECT, vertical: bool, scale: f32) -> RECT {

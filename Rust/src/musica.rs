@@ -86,7 +86,7 @@ impl Media {
         let info = Arc::new(Mutex::new(None));
         let (tx, rx) = channel();
         let (out, ctx) = (info.clone(), ctx.clone());
-        std::thread::spawn(move || media_thread(out, rx, ctx));
+        crate::spawn("musica", move || media_thread(out, rx, ctx));
         Media { info, tx }
     }
 
@@ -107,6 +107,7 @@ fn media_thread(out: Arc<Mutex<Option<Info>>>, rx: Receiver<Cmd>, ctx: egui::Con
     let mut cover_key = String::new();
     let mut cover: Option<Arc<(usize, usize, Vec<u8>)>> = None;
     let mut retries = 0;
+    let mut last_key = None;
     loop {
         if manager.is_none() {
             manager = Manager::RequestAsync().and_then(|op| op.join()).ok();
@@ -116,8 +117,16 @@ fn media_thread(out: Arc<Mutex<Option<Info>>>, rx: Receiver<Cmd>, ctx: egui::Con
         if session.is_none() && manager.is_some() {
             manager = manager.filter(|m| m.GetSessions().is_ok());
         }
+        // solo se redibuja si cambió algo o si suena (la barra de progreso avanza)
+        let key = info.as_ref().map(|i| (i.title.clone(), i.artist.clone(), i.album.clone(), i.app.clone(), i.playing,
+                                         i.total.to_bits(), i.can_seek, i.shuffle, i.repeat,
+                                         i.cover.as_ref().map(|c| Arc::as_ptr(c) as usize)));
+        let wake = info.as_ref().is_some_and(|i| i.playing) || key != last_key;
+        last_key = key;
         *out.lock().unwrap() = info;
-        ctx.request_repaint();
+        if wake {
+            ctx.request_repaint();
+        }
         if let Ok(cmd) = rx.recv_timeout(Duration::from_secs(1)) {
             if let Some(s) = &session {
                 let _ = run(s, cmd);
@@ -211,7 +220,7 @@ fn decode_cover(r: &windows::Storage::Streams::IRandomAccessStreamReference) -> 
 /// Imagen de un archivo (png, jpg, ico...) a size×size RGBA. En otro hilo: WinRT bloquea.
 pub fn decode_file(path: &str, size: u32) -> Option<(usize, usize, Vec<u8>)> {
     let path = path.to_string();
-    std::thread::spawn(move || -> Option<(usize, usize, Vec<u8>)> {
+    crate::spawn("imagen", move || -> Option<(usize, usize, Vec<u8>)> {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         }
@@ -266,7 +275,7 @@ pub fn app_audio(exe: &str) -> Vec<ISimpleAudioVolume> {
 /// tener la ventana delante un instante.
 pub fn spotify_like(hwnd: windows::Win32::Foundation::HWND) {
     let (raw, prev) = (hwnd.0 as isize, crate::ventanas::foreground_window().0 as isize);
-    std::thread::spawn(move || {
+    crate::spawn("musica: orden", move || {
         use windows::Win32::Foundation::HWND;
         let h = HWND(raw as *mut _);
         let was_min = crate::ventanas::is_minimized(h);

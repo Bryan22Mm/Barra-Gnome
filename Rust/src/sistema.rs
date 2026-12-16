@@ -356,6 +356,32 @@ pub fn start_menu_open() -> bool {
     }
 }
 
+/// Un archivo de solo lectura proyectado en memoria para toda la vida del programa (las fuentes
+/// de Windows): sus páginas se comparten con la caché del sistema en lugar de copiarse.
+pub fn map_file(path: &std::path::Path) -> Option<&'static [u8]> {
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_GENERIC_READ, FILE_SHARE_DELETE, FILE_SHARE_READ, GetFileSizeEx,
+        OPEN_EXISTING,
+    };
+    use windows::Win32::System::Memory::{CreateFileMappingW, FILE_MAP_READ, MapViewOfFile, PAGE_READONLY};
+    let name = HSTRING::from(path.as_os_str());
+    unsafe {
+        let file = CreateFileW(&name, FILE_GENERIC_READ.0, FILE_SHARE_READ | FILE_SHARE_DELETE, None, OPEN_EXISTING,
+                               FILE_ATTRIBUTE_NORMAL, None).ok()?;
+        let mut size = 0i64;
+        let sized = GetFileSizeEx(file, &mut size).is_ok() && size > 0;
+        let mapping = if sized { CreateFileMappingW(file, None, PAGE_READONLY, 0, 0, PCWSTR::null()).ok() } else { None };
+        let _ = CloseHandle(file);
+        let mapping = mapping?;
+        let view = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, 0);
+        let _ = CloseHandle(mapping); // la vista sigue viva
+        if view.Value.is_null() {
+            return None;
+        }
+        Some(std::slice::from_raw_parts(view.Value as *const u8, size as usize))
+    }
+}
+
 pub fn process_path(pid: u32) -> Option<String> {
     unsafe {
         let h: HANDLE = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
@@ -533,6 +559,24 @@ impl Volume {
 }
 
 /// ("wifi" | "eth" | "limitada" | "", barras de señal 0-5)
+/// ¿Cambió la conexión desde la última vez? La primera llamada se apunta a los avisos de Windows.
+pub fn network_changed() -> bool {
+    use std::sync::Once;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use windows::Networking::Connectivity::{NetworkInformation, NetworkStatusChangedEventHandler};
+    static CHANGED: AtomicBool = AtomicBool::new(true);
+    static WATCH: Once = Once::new();
+    WATCH.call_once(|| {
+        let handler = NetworkStatusChangedEventHandler::new(|_| {
+            CHANGED.store(true, Ordering::SeqCst);
+            crate::bandeja::wake();
+            Ok(())
+        });
+        let _ = NetworkInformation::NetworkStatusChanged(&handler);
+    });
+    CHANGED.swap(false, Ordering::SeqCst)
+}
+
 pub fn network() -> (&'static str, u8) {
     use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
     let Ok(p) = NetworkInformation::GetInternetConnectionProfile() else { return ("", 0) };
@@ -621,7 +665,7 @@ pub fn force_foreground(h: HWND) {
 }
 
 pub fn suspend() {
-    std::thread::spawn(|| unsafe {
+    crate::spawn("sistema", || unsafe {
         let _ = windows::Win32::System::Power::SetSuspendState(0, 0, 0);
     });
 }
@@ -644,7 +688,7 @@ pub fn set_dark_mode(dark: bool) {
     for name in ["AppsUseLightTheme", "SystemUsesLightTheme"] {
         reg_set_dword(PERSONALIZE, name, if dark { 0 } else { 1 });
     }
-    std::thread::spawn(|| crate::guardian::broadcast_setting("ImmersiveColorSet"));
+    crate::spawn("tema", || crate::guardian::broadcast_setting("ImmersiveColorSet"));
 }
 
 const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
